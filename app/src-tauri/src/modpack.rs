@@ -6,8 +6,8 @@ use configparser::ini::Ini;
 use configparser::ini::WriteOptions;
 use download_extract_progress::{download, extract_zip};
 use futures_core::Stream;
-use futures_util::pin_mut;
 use futures_util::StreamExt;
+use futures_util::pin_mut;
 use image::ImageReader;
 use tokio::fs;
 use url::Url;
@@ -38,26 +38,8 @@ pub fn install_modpack(
         let config = config.unwrap();
         log::info!("Using modpack config with base URL: {}", config.base_pack_url);
 
-        let instances_dir = prism_data.join("instances");
-        let mut instance_dir = instances_dir.join(&config.name);
-        if instance_dir.exists() {
-            let mut found = false;
-            for i in 0..50 {
-                let new_instance_dir = instance_dir.with_file_name(format!("{} ({})", config.name, i));
-                if !new_instance_dir.exists() {
-                    instance_dir = new_instance_dir;
-                    found = true;
-                    break;
-                }
-            }
-
-            if !found {
-                log::error!("Failed to find a unique instance directory name for {}", config.name);
-                yield Err(anyhow::anyhow!("Failed to find a unique instance directory name for {}", config.name));
-                return;
-            }
-        }
-
+        let instance_dir = prism_data.join("instances")
+                                .join(Uuid::new_v4().to_string());
         let tmp_file = TemporaryFileCleaner::new();
         let download_str = download(
             format!("Modpack: {}", config.name).as_str(),
@@ -121,11 +103,9 @@ pub fn install_modpack(
 
         let prism_cfg_path = instance_dir.join("instance.cfg");
         let mut prism_config = Ini::new_cs();
-        let map = prism_config.load(&prism_cfg_path);
-        if let Err(e) = map {
-            log::error!("Failed to load instance config: {}", e);
-            yield Err(anyhow::anyhow!("Failed to load instance config: {}", e));
-            return;
+        let result = prism_config.load(&prism_cfg_path);
+        if let Err(e) = result {
+            log::error!("Failed to load instance config: {}. Using default config", e);
         }
 
         let cmd = format!(

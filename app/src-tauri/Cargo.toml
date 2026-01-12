@@ -1,18 +1,11 @@
 [package]
 name = "modpack-installer"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-edition = "2021"
+description = "Downloads a given initial packwiz installer zip and installs PrismLauncher"
+authors = ["sshcrack"]
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
-[lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "modpack_installer_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -23,23 +16,23 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-dialog = "2"
-anyhow = "1.0.98"
-async-stream = "0.3.6"
-futures-core = "0.3.31"
-futures-util = "0.3.31"
-semver = "1.0.26"
-sha2 = "0.10.9"
-tokio = { version = "1.45.0", features = ["process"] }
-uuid = { version = "1.16.0", features = ["v4"] }
-reqwest = { version = "0.12.15", features = ["json", "stream"] }
+anyhow = "1"
+async-stream = "0.3"
+futures-core = "0.3"
+futures-util = "0.3"
+semver = "1"
+sha2 = "0.10"
+tokio = { version = "1.45", features = ["process"] }
+uuid = { version = "1.16", features = ["v4"] }
+reqwest = { version = "0.13", features = ["json", "stream"] }
 hex = "0.4.3"
 tauri-plugin-log = "2"
-log = "0.4.27"
-download-extract-progress =  { version = "1.0.0", features = ["zip"] }
-directories = "6.0.0"
-configparser = { version = "3.1.0", features = ["tokio"] }
-image = "0.25.6"
-url = "2.5.4"
+log = "0.4"
+download-extract-progress =  { version = "1", features = ["zip"] }
+directories = "6"
+configparser = { version = "3.1", features = ["tokio"] }
+image = "0.25"
+url = "2.5"
 tauri-plugin-os = "2"
 
 [target.'cfg(windows)'.dependencies]
