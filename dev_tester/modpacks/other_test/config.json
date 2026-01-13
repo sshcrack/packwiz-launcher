@@ -1,0 +1,11 @@
+{
+    "id": "other_test",
+    "name": "Other test modpack",
+    "author": "sshcrack",
+    "description": "This is a very cool test modpack",
+    "logo_url": "icon.png",
+    "packwiz_url": "pack.toml",
+    "base_pack_url": "/base_modpack.zip",
+    "theme": "dark",
+    "background": "deepslate"
+}

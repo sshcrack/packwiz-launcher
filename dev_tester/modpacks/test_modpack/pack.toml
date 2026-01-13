@@ -1,0 +1,13 @@
+name = "Test Pack"
+author = "sshcrack"
+version = "1.0.0"
+pack-format = "packwiz:1.1.0"
+
+[index]
+file = "index.toml"
+hash-format = "sha256"
+hash = "48895a70b3f5511b225d28b4f55fb5db591b838e53e7626b255e6693b0340fc1"
+
+[versions]
+fabric = "0.18.4"
+minecraft = "1.21.11"
