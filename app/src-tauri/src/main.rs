@@ -65,7 +65,7 @@ async fn run(app: AppHandle, folder: Option<PathBuf>, progress: Channel<(f32, St
         })
         .map_err(|e| {
             log::error!("{e:?}");
-            (e.to_string(), e.chain().skip(1).map(|cause| cause.to_string()).collect::<Vec<_>>().join(": "))
+            (e.to_string(), e.chain().skip(1).map(|cause| cause.to_string().trim_end_matches('.').to_owned()).collect::<Vec<_>>().join(": "))
         })
     })
     .await
