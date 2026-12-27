@@ -1,30 +1,29 @@
 #!/bin/bash
-# Builds the Windows installer on Linux: out/modpack-installer.exe
-# With --tests also the tests as Windows programs: out/tests/*.exe
-# Needs pnpm and Docker. By building you accept Microsoft's licence for the Windows SDK, which cargo-xwin downloads.
+# Builds the Linux installer: out/modpack-installer-linux, and with --tests runs the tests. Needs pnpm and Docker.
+# Built on Ubuntu 22.04, the oldest system with WebKitGTK 4.1, so that it runs on newer ones as well.
 set -euo pipefail
 cd "$(dirname "$0")"
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/packwiz-launcher-build
-mkdir -p "$cache"/{home,cargo} out/tests
+mkdir -p "$cache"/{home,cargo} out
 
 pnpm install --frozen-lockfile
 pnpm build
 
-docker=(docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app -v "$cache:/cache"
-  -e HOME=/cache/home -e CARGO_HOME=/cache/cargo -e RUSTUP_HOME=/cache/rustup
-  -e XWIN_CACHE_DIR=/cache/xwin -e XWIN_ACCEPT_LICENSE=1 -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
-  "${XWIN_IMAGE:-messense/cargo-xwin:latest}")
-cargo() { "${docker[@]}" cargo xwin "$@"; }
-# The Rust inside the image is often too old for Tauri.
-"${docker[@]}" bash -c 'mkdir -p $CARGO_HOME/bin && cp -u /usr/local/cargo/bin/{rustup,cargo,rustc} $CARGO_HOME/bin/ &&
-  rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc && rustup default stable'
-target=x86_64-pc-windows-msvc
-cargo build --release --locked --target $target -p modpack-installer --features custom-protocol
-cp target/$target/release/modpack-installer.exe out/
-if [ "${1:-}" = --tests ]; then
-  # Tauri's build script links the C runtime into the installer; the tests need to be told.
-  cargo test --no-run --locked --target $target -p installer-core \
-    --config "target.$target.rustflags=['-Ctarget-feature=+crt-static']" 2>&1 | tee out/tests/build.log
-  cp "$(sed -n 's/.*Executable .*(\(.*\.exe\)).*/\1/p' out/tests/build.log)" out/tests/installer-core.exe
-fi
-ls -l out/*.exe
+docker build -q -t packwiz-launcher-linux - <<'DOCKER'
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  build-essential ca-certificates cmake curl pkg-config libwebkit2gtk-4.1-dev && rm -rf /var/lib/apt/lists/*
+DOCKER
+run() {
+  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app -v "$cache:/cache" \
+    -e HOME=/cache/home -e CARGO_HOME=/cache/cargo -e RUSTUP_HOME=/cache/rustup -e CARGO_TARGET_DIR=/cache/target-linux \
+    -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}" -e PATH=/cache/cargo/bin:/usr/bin:/bin packwiz-launcher-linux "$@"
+}
+run bash -c 'command -v rustup >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal
+  rustup toolchain install stable --profile minimal && rustup default stable'
+run cargo build --release --locked -p modpack-installer -p linux-start --features modpack-installer/custom-protocol
+[ "${1:-}" != --tests ] || run cargo test --locked -p installer-core
+built=$cache/target-linux/release
+cat "$built/linux-start" "$built/modpack-installer" > out/modpack-installer-linux
+chmod +x out/modpack-installer-linux
+ls -l out/modpack-installer-linux

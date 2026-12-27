@@ -10,12 +10,21 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
 jobs:
   build:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-latest, file: modpack-installer.exe }
+          - { system: ubuntu-latest, file: modpack-installer-linux }
+          - { system: macos-latest, file: modpack-installer-macos.zip }
+    runs-on: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,20 +35,36 @@ jobs:
           node-version: lts/*
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - run: rustup toolchain install stable --profile minimal
-      - run: rustup default stable
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
       - run: cargo test --locked -p installer-core
-      - run: cargo build --release --locked -p modpack-installer --features custom-protocol
-      - run: |
-          mkdir -Force out
+
+      - if: runner.os == 'Windows'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          cargo build --release --locked -p modpack-installer --features custom-protocol
+          mkdir -p out
           cp target/release/modpack-installer.exe out/
-          python -m unittest test_make_installer.py
+      - if: runner.os == 'Linux'
+        run: ./build-linux.sh
+      - if: runner.os == 'macOS'
+        run: ./build-macos.sh
+      - run: python -m unittest -v test_make_installer.py || python3 -m unittest -v test_make_installer.py
       - uses: actions/upload-artifact@v4
         with:
-          name: modpack-installer
-          path: app/out/modpack-installer.exe
+          name: ${{ matrix.file }}
+          path: app/out/${{ matrix.file }}
+
+      - if: runner.os != 'Windows'
+        run: ./test-install.sh
+      - if: runner.os == 'macOS'
+        name: Open the finished installer and take pictures
+        run: ./test-macos-window.sh
+      - if: runner.os == 'macOS' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-pictures
+          path: app/out/pictures
