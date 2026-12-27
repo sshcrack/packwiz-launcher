@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import defaultLogo from "../core/assets/icon.png";
+import { type Look, Show, colours, font, lettering } from "./art";
 import stone from "./stone.png";
 
 type Start = {
-  config: { name: string; author: string; description: string; logo_url: string; theme: string; background: string } | null;
+  config: { name: string; author: string; description: string; logo_url: string; theme: string; background: string; look?: Look } | null;
   problem: string | null;
   folder: string | null;
   has_prism: boolean;
+  /** Where the shortcuts lie, as in "You also find it …" */
+  places: string;
 };
 type Failure = { message: string; detail: string; log: string };
 type Step =
@@ -24,6 +27,9 @@ export default function App() {
   const [folder, setFolder] = useState<string | null>(null);
   const [hasPrism, setHasPrism] = useState(false);
   const [step, setStep] = useState<Step>({ at: "ready" });
+  const [title, setTitle] = useState<Awaited<ReturnType<typeof lettering>>>();
+  const stage = useRef<HTMLDivElement>(null);
+  const show = useRef<Show>(null);
 
   useEffect(() => {
     invoke<Start>("start").then((start) => {
@@ -33,8 +39,28 @@ export default function App() {
     });
   }, []);
 
+  // The window opens with its art in place instead of filling up before the player's eyes.
+  useEffect(() => {
+    if (!start) return;
+    const look = start.config?.look;
+    const waiting: Promise<unknown>[] = [];
+    if (look && stage.current) {
+      show.current = new Show(stage.current, look);
+      waiting.push(show.current.start());
+      if (look.lettering) waiting.push(lettering(look.lettering, look.layout === "center" ? 560 : 420).then(setTitle));
+      if (look.font) waiting.push(font(look.font));
+    }
+    Promise.allSettled(waiting)
+      .then(() => invoke("ready"))
+      .then(() => show.current?.go());
+  }, [start]);
+
+  const [keys, setKeys] = useState(false);
+  useEffect(() => addEventListener("keydown", () => setKeys(true), { once: true }), []);
+
   if (!start) return null;
   const { config, problem } = start;
+  const look = config?.look;
 
   async function use(folder: string | null) {
     setHasPrism(await invoke<boolean>("has_prism", { folder }));
@@ -48,6 +74,7 @@ export default function App() {
 
   async function install() {
     setStep({ at: "running", part: 0, text: "" });
+    show.current?.leaveVideo();
     const progress = new Channel<[number, string]>(([part, text]) =>
       setStep((step) => (step.at === "running" ? { at: "running", part, text } : step)),
     );
@@ -61,18 +88,26 @@ export default function App() {
 
   // The bundled texture shows until the chosen one is there, and stays when that cannot be loaded.
   const block = /^\w+$/.test(config?.background ?? "") ? `url(${TEXTURES}/${config!.background}.png), ` : "";
+  const layout = look && (["foot", "center"].includes(look.layout) ? look.layout : "edge");
+  const main = look
+    ? { className: `look ${layout} ${keys ? "keys" : ""}`, style: colours(look) }
+    : { "data-theme": config?.theme === "light" ? "light" : "dark", style: { backgroundImage: `${block}url(${stone})` } };
 
   return (
-    <main data-theme={config?.theme === "light" ? "light" : "dark"} style={{ backgroundImage: `${block}url(${stone})` }}>
+    <main {...main} data-step={step.at}>
+      {look && <div className="stage" ref={stage} />}
       <section>
         <header>
-          <img src={config?.logo_url || defaultLogo} alt="" onError={(e) => e.currentTarget.src !== defaultLogo && (e.currentTarget.src = defaultLogo)} />
+          {!look && (
+            <img src={config?.logo_url || defaultLogo} alt="" onError={(e) => e.currentTarget.src !== defaultLogo && (e.currentTarget.src = defaultLogo)} />
+          )}
           <div>
-            <h1>{config?.name ?? "Modpack Installer"}</h1>
-            {config?.author && <p className="quiet">by {config.author}</p>}
+            <h1>{title ? <img src={title.src} style={{ width: title.width }} className={title.pixels ? "pixels" : ""} alt={config?.name} /> : (config?.name ?? "Modpack Installer")}</h1>
+            {!look && config?.author && <p className="quiet">by {config.author}</p>}
           </div>
         </header>
         {config?.description && step.at === "ready" && <p className="description">{config.description}</p>}
+        <div className="controls">
 
         {problem && <p className="error">{problem}</p>}
 
@@ -83,12 +118,14 @@ export default function App() {
             </button>
             <details>
               <summary>Options</summary>
+              <div>
               <p>
                 {folder ? (hasPrism ? "Uses Prism Launcher in" : "Puts a portable Prism Launcher into") : hasPrism ? "Uses your Prism Launcher." : "Installs Prism Launcher."}
                 {folder && <code>{folder}</code>}
               </p>
               <button onClick={choose}>Choose another folder…</button>
               {folder && <button onClick={() => use(null)}>Default</button>}
+              </div>
             </details>
           </>
         )}
@@ -102,7 +139,7 @@ export default function App() {
 
         {step.at === "done" && (
           <>
-            <p>Installed. You also find it on the desktop and in the Start menu.</p>
+            <p>Installed. You also find it {start.places}.</p>
             <p className="quiet">The first time, sign in to Microsoft inside Prism Launcher.</p>
             <button className="main" autoFocus onClick={() => invoke("play_pack").catch((problem) => setStep({ at: "done", problem: String(problem) }))}>
               Play
@@ -127,7 +164,9 @@ export default function App() {
             </div>
           </>
         )}
+        </div>
       </section>
+      {look?.note && <footer>{look.note}</footer>}
     </main>
   );
 }

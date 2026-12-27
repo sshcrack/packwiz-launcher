@@ -31,10 +31,13 @@ main {
   background-size: 64px;
   image-rendering: pixelated;
 }
-section {
+section,
+.controls {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+section {
   width: 460px;
   max-height: calc(100vh - 32px);
   overflow: auto;
@@ -137,4 +140,174 @@ progress::-webkit-progress-bar {
 }
 progress::-webkit-progress-value {
   background: #5fae50;
+}
+
+/* A pack with art of its own. The text always stands on the ground colour, never on the bare picture. */
+.look {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  image-rendering: auto;
+  background: var(--ground);
+  font: 17px/1.4 pack, Georgia, serif;
+  --edge: transparent;
+}
+.stage,
+.stage > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform, opacity;
+}
+.look section {
+  position: absolute;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  background: none;
+  border: 0;
+  isolation: isolate;
+}
+.look h1 {
+  font-size: 44px;
+  line-height: 1.1;
+}
+.look h1 img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+.pixels {
+  image-rendering: pixelated;
+}
+.look .description {
+  font-size: 21px;
+  line-height: 1.32;
+  text-wrap: balance;
+}
+.look .controls {
+  gap: 12px;
+}
+.look .controls p {
+  text-wrap: balance;
+}
+.look button.main {
+  width: 220px;
+  padding: 11px 20px 10px;
+  color: var(--on-main);
+  font-size: 20px;
+  background: var(--main);
+  border: 0;
+  box-shadow: 0 4px 0 var(--main-edge);
+}
+.look button.main:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+.look progress,
+.look progress::-webkit-progress-bar {
+  height: 6px;
+  background: var(--track);
+  border: 0;
+}
+.look progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.look button:focus-visible,
+.look summary:focus-visible {
+  outline-color: var(--accent);
+}
+/* The first button is chosen from the start; that need not show before somebody uses the keys. */
+.look:not(.keys) :focus-visible {
+  outline: none;
+}
+.look details {
+  position: relative;
+  width: fit-content;
+}
+.look details > div {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 1;
+  width: 400px;
+  padding: 14px 18px 18px;
+  background: var(--ground);
+}
+.look footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 5px 12px;
+  color: var(--quiet);
+  font-size: 12px;
+  background: var(--half);
+}
+
+/* edge: the words along the left side */
+.edge section {
+  inset: 0 auto 0 0;
+  width: 880px;
+  padding: 48px 440px 40px 48px;
+}
+/* A slope without an end that the eye could find; the text keeps to where it is at its full strength. */
+.edge section::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: var(--half);
+  -webkit-mask: linear-gradient(90deg, #000 50%, rgb(0 0 0 / 0.96) 57%, rgb(0 0 0 / 0.83) 64%, rgb(0 0 0 / 0.6) 71%, rgb(0 0 0 / 0.36) 78%, rgb(0 0 0 / 0.17) 85%, rgb(0 0 0 / 0.05) 92%, transparent);
+  mask: linear-gradient(90deg, #000 50%, rgb(0 0 0 / 0.96) 57%, rgb(0 0 0 / 0.83) 64%, rgb(0 0 0 / 0.6) 71%, rgb(0 0 0 / 0.36) 78%, rgb(0 0 0 / 0.17) 85%, rgb(0 0 0 / 0.05) 92%, transparent);
+}
+.edge .controls {
+  margin-top: auto;
+}
+
+/* foot: the picture stays free, everything stands in a band below it */
+.foot .stage {
+  bottom: 150px;
+  height: auto;
+  overflow: hidden;
+}
+.foot section {
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(220px, 40%);
+  gap: 10px 40px;
+  align-items: center;
+  min-height: 150px;
+  padding: 20px 40px 32px;
+  background: var(--ground);
+}
+.foot .controls {
+  grid-area: 1 / 2 / span 2;
+  align-items: end;
+}
+.foot details > div {
+  right: 0;
+}
+.foot .error,
+.foot .small {
+  align-self: stretch;
+}
+
+/* center: like a title screen */
+.center section {
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18%;
+  text-align: center;
+  background: linear-gradient(var(--none), var(--half) 24%, var(--half) 80%, var(--none));
+}
+.center .controls {
+  align-items: center;
+}
+.center details > div {
+  left: 50%;
+  transform: translateX(-50%);
 }
