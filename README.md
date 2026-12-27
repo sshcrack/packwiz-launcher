@@ -1,6 +1,6 @@
 # packwiz-launcher
 
-Turns a [packwiz](https://packwiz.infra.link/) modpack into one program for Windows, Linux or macOS. Whoever runs it and clicks *Install* gets
+Turns a [packwiz](https://packwiz.infra.link/) modpack into one program for Windows or Linux. There is also code for macOS, which is untested. Whoever runs it and clicks *Install* gets
 
 - [Prism Launcher](https://prismlauncher.org/), if it is missing,
 - the pack as an instance in it, updated by packwiz at every start,
@@ -87,7 +87,7 @@ Nothing moves while the window is hidden or when the system is set to reduced mo
 
 **Linux** (x86-64). One program; make it executable (`chmod +x`, or in the file's properties) and start it. It needs glibc 2.35 and WebKitGTK 4.1, that is Ubuntu 22.04, Debian 12, Fedora 37 or newer; if WebKitGTK is missing, it says which package to install. The package of the distribution, AppImages and the Flatpak of Prism Launcher are found, the last with its own data folder. Otherwise the portable Prism is unpacked into `~/.local/share/PrismLauncher`, where Prism keeps its data anyway. The shortcut is an entry in the application menu.
 
-**macOS** 11 or newer, Apple and Intel processors. Prism Launcher goes into the user's *Applications* folder and so does the shortcut, a small application of its own. The installer is not notarized, so macOS refuses the first start: open *System Settings → Privacy & Security*, scroll down and click *Open Anyway*; on macOS 14 or older a right click on the application and *Open* does it too.
+**macOS** 11 or newer, Apple and Intel processors. **Untested: apart from unit tests nothing of this has run on a Mac yet.** Prism Launcher goes into the user's *Applications* folder and so does the shortcut, a small application of its own. The installer is not notarized, so macOS refuses the first start: open *System Settings → Privacy & Security*, scroll down and click *Open Anyway*; on macOS 14 or older a right click on the application and *Open* does it too.
 
 Files, config as JSON, and the length of the JSON as u64 little endian stand at the end of the Windows and Linux programs. The Mac has them in `Contents/Resources/pack`, and `make-installer.py` renews the ad hoc signature.
 
@@ -100,7 +100,7 @@ app/build-linux.sh          # app/out/modpack-installer-linux, --tests runs the 
 app/build-windows.sh        # app/out/modpack-installer.exe, --tests also makes the tests as a Windows program
 ```
 
-On a Mac, with pnpm, Rust and Xcode's command line tools: `app/build-macos.sh`. The CI builds all three.
+On a Mac, with pnpm, Rust and Xcode's command line tools: `app/build-macos.sh` (untested). The CI builds and tests Windows and Linux.
 
 On Windows, with pnpm and Rust:
 
@@ -118,5 +118,5 @@ For work on the window: `PACK=<a finished installer> pnpm tauri dev`.
 cd app
 cargo test -p installer-core
 python3 -m unittest test_make_installer.py
-./test-install.sh   # Linux and Mac: a real installation into a throw-away home
+./test-install.sh   # Linux: a real installation into a throw-away home
 ```

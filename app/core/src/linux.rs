@@ -140,7 +140,8 @@ pub fn is_running(location: Option<&Location>) -> bool {
     let Some(data) = location.and_then(|location| location.data.canonicalize().ok()) else { return false };
     let user = fs::metadata("/proc/self").map(|own| own.uid()).ok();
     files(Path::new("/proc")).iter().any(|process| {
-        fs::read_to_string(process.join("comm")).is_ok_and(|name| name.contains("prismlauncher"))
+        // "prismlauncher", in the Flatpak "prismrun"
+        fs::read_to_string(process.join("comm")).is_ok_and(|name| name.contains("prism"))
             && fs::metadata(process).map(|process| process.uid()).ok() == user
             && fs::read_link(process.join("cwd")).is_ok_and(|dir| dir == data)
     })

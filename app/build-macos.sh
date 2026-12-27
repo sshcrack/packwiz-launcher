@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the installer for the Mac on a Mac: out/modpack-installer-macos.zip, for Apple and Intel processors.
-# Needs pnpm, Rust and Xcode's command line tools.
+# Untested so far. Needs pnpm, Rust and Xcode's command line tools.
 set -euo pipefail
 cd "$(dirname "$0")"
 export MACOSX_DEPLOYMENT_TARGET=11.0

@@ -1,4 +1,4 @@
-//! What macOS does its own way: application bundles.
+//! What macOS does its own way: application bundles. Untested on a real Mac.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
