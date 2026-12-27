@@ -54,6 +54,8 @@ pub struct PackConfig {
 #[serde(default)]
 pub struct Look {
     pub layout: String,
+    /// `pixel`: framed panels and buttons like those of a game
+    pub style: String,
     pub pictures: Vec<String>,
     /// The same silent loop in one or more formats
     pub video: Vec<String>,

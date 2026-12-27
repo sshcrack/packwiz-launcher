@@ -90,7 +90,7 @@ export default function App() {
   const block = /^\w+$/.test(config?.background ?? "") ? `url(${TEXTURES}/${config!.background}.png), ` : "";
   const layout = look && (["foot", "center"].includes(look.layout) ? look.layout : "edge");
   const main = look
-    ? { className: `look ${layout} ${keys ? "keys" : ""}`, style: colours(look) }
+    ? { className: `look ${layout} ${look.style === "pixel" ? "pixel" : ""} ${keys ? "keys" : ""}`, style: colours(look) }
     : { "data-theme": config?.theme === "light" ? "light" : "dark", style: { backgroundImage: `${block}url(${stone})` } };
 
   return (
@@ -119,12 +119,15 @@ export default function App() {
             <details>
               <summary>Options</summary>
               <div>
-              <p>
-                {folder ? (hasPrism ? "Uses Prism Launcher in" : "Puts a portable Prism Launcher into") : hasPrism ? "Uses your Prism Launcher." : "Installs Prism Launcher."}
+                <p className={hasPrism ? "prism there" : "prism"}>
+                  <span>Prism Launcher</span>
+                  <span>{hasPrism ? "Found" : "Will be installed"}</span>
+                </p>
                 {folder && <code>{folder}</code>}
-              </p>
-              <button onClick={choose}>Choose another folder…</button>
-              {folder && <button onClick={() => use(null)}>Default</button>}
+                <div className="choice">
+                  <button onClick={choose}>Choose folder…</button>
+                  {folder && <button onClick={() => use(null)}>Default</button>}
+                </div>
               </div>
             </details>
           </>

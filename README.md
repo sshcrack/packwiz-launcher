@@ -72,6 +72,7 @@ All fields may be left out. Pictures, videos, lettering and font are files besid
 | Field | |
 | --- | --- |
 | `layout` | `edge`: words along the left side (default). `foot`: a band below the free picture. `center`: like a title screen. |
+| `style` | `pixel`: framed panels and buttons like those of a game. Left out: plain ones. |
 | `pictures` | jpg, png or webp. They drift slowly and take turns. The window is 960 × 560; 1920 pixels of width are enough for any screen. |
 | `video` | One short silent loop in one or more formats, the first that plays is taken. It shows until *Install* is clicked, then the pictures take turns. mp4 (h264) plays on Windows and macOS, on Linux only with the codec installed; webm (vp9) nearly everywhere. If none plays, the pictures stay. |
 | `lettering` | The name as a png or webp. Up to 256 pixels wide it counts as pixel art and grows by whole steps. |

@@ -127,6 +127,14 @@ summary {
 details p {
   margin: 8px 0;
 }
+.prism {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.choice {
+  margin-top: 12px;
+}
 progress {
   width: 100%;
   height: 18px;
@@ -315,4 +323,136 @@ progress::-webkit-progress-value {
   bottom: auto;
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* style "pixel": dark panels with cut corners and a line inside their edge, two CSS pixels to one of theirs */
+.pixel {
+  font-variant-ligatures: none;
+  --line: rgb(150 162 178 / 0.34);
+  font-size: 20px;
+  line-height: 1.25;
+}
+.pixel button,
+.pixel button.main,
+.pixel summary,
+.pixel progress,
+.pixel details > div {
+  background:
+    linear-gradient(var(--line) 0 0) 50% 2px / calc(100% - 8px) 2px,
+    linear-gradient(var(--line) 0 0) 50% calc(100% - 2px) / calc(100% - 8px) 2px,
+    linear-gradient(var(--line) 0 0) 2px 50% / 2px calc(100% - 8px),
+    linear-gradient(var(--line) 0 0) calc(100% - 2px) 50% / 2px calc(100% - 8px),
+    var(--fill, var(--panel));
+  background-repeat: no-repeat;
+  border: 0;
+  box-shadow: none;
+  clip-path: polygon(2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 2px 2px);
+}
+.pixel button,
+.pixel summary {
+  min-width: 132px;
+  margin: 0;
+  padding: 8px 18px 9px;
+  color: var(--text);
+  text-align: center;
+  list-style: none;
+}
+.pixel summary::-webkit-details-marker {
+  display: none;
+}
+.pixel button:hover,
+.pixel summary:hover,
+.pixel button:focus-visible,
+.pixel summary:focus-visible,
+.pixel details[open] > summary {
+  --line: var(--accent);
+  filter: none;
+  outline: none;
+}
+.pixel:not(.keys) button:not(.main):not(:hover):focus-visible {
+  --line: rgb(150 162 178 / 0.34);
+}
+.pixel button.main {
+  --line: var(--accent);
+  width: 280px;
+  padding: 13px 20px 14px;
+  color: var(--accent);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+}
+.pixel button.main:hover,
+.pixel.keys button.main:focus-visible,
+.pixel button:active {
+  --fill: color-mix(in srgb, var(--accent) 26%, var(--ground));
+}
+.pixel button.main:active {
+  transform: none;
+}
+.pixel details {
+  display: grid;
+  justify-items: center;
+}
+.pixel details > div {
+  width: 380px;
+  padding: 14px 18px 18px;
+  text-align: left;
+}
+.pixel .prism {
+  margin: 0;
+  color: var(--text);
+}
+.pixel .prism span + span {
+  color: var(--quiet);
+}
+.pixel .prism.there span + span {
+  color: var(--accent);
+}
+.pixel details code {
+  color: var(--quiet);
+  font: inherit;
+  font-size: 18px;
+}
+.pixel .choice {
+  display: flex;
+  gap: 8px;
+}
+.pixel .choice button {
+  flex: 1;
+}
+.pixel [role="status"] {
+  width: 380px;
+}
+.pixel progress {
+  height: 26px;
+  padding: 6px;
+}
+.pixel progress::-webkit-progress-bar {
+  height: 14px;
+  background: none;
+}
+.pixel progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.pixel button {
+  white-space: nowrap;
+}
+.pixel .choice button {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.pixel .controls > div > button + button {
+  margin-left: 8px;
+}
+.pixel code {
+  font: inherit;
+}
+.pixel details code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Room for the open options above the small print */
+.center.pixel section {
+  padding-bottom: 60px;
 }

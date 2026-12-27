@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 export type Look = {
   layout: string;
+  style?: string;
   pictures: string[];
   video: string[];
   lettering: string;
@@ -214,6 +215,7 @@ export function colours(look: Look): Record<string, string> {
   return {
     "--ground": css(ground),
     "--half": `rgb(${ground.join(" ")} / ${SHADE})`,
+    "--panel": `rgb(${ground.join(" ")} / 0.88)`,
     "--none": `rgb(${ground.join(" ")} / 0)`,
     "--text": css(text),
     "--quiet": css(mix(text, ground, 0.88)),

@@ -52,7 +52,7 @@ def check_look(look):
         if key in LOOK_FILES:
             if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
                 raise Problem(f"look.{key} must be a list of files or addresses.")
-        elif key not in LOOK_FILE + LOOK_COLOURS + ("layout", "note"):
+        elif key not in LOOK_FILE + LOOK_COLOURS + ("layout", "style", "note"):
             print(f"Note: the installer does not know look.{key} and ignores it.", file=sys.stderr)
             continue
         elif not isinstance(value, str):
@@ -65,6 +65,8 @@ def check_look(look):
                     if not name.lower().endswith(ENDINGS[key]):
                         raise Problem(f"look.{key}: {name} is not one of {', '.join(ENDINGS[key])}.")
                     names.append(name)
+    if look.get("style", "") not in ("", "pixel"):
+        raise Problem('look.style can only be "pixel", or left out.')
     if look.get("layout", "edge") not in LAYOUTS:
         raise Problem(f"look.layout must be one of {', '.join(LAYOUTS)}.")
     return list(dict.fromkeys(names))
