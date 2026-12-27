@@ -23,8 +23,8 @@ cargo build --release --locked --target $target -p modpack-installer --features 
 cp target/$target/release/modpack-installer.exe out/
 if [ "${1:-}" = --tests ]; then
   # Tauri's build script links the C runtime into the installer; the tests need to be told.
-  cargo test --no-run --locked --target $target -p installer-core --config "target.$target.rustflags=['-Ctarget-feature=+crt-static']"
-  rm -f out/tests/*
-  cp "$(ls -t target/$target/debug/deps/installer_core-*.exe | head -1)" out/tests/installer-core.exe
+  cargo test --no-run --locked --target $target -p installer-core \
+    --config "target.$target.rustflags=['-Ctarget-feature=+crt-static']" 2>&1 | tee out/tests/build.log
+  cp "$(sed -n 's/.*Executable .*(\(.*\.exe\)).*/\1/p' out/tests/build.log)" out/tests/installer-core.exe
 fi
 ls -l out/*.exe
