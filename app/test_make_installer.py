@@ -2,8 +2,13 @@
 import importlib.util
 import json
 import pathlib
+import plistlib
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
+import zipfile
 
 HERE = pathlib.Path(__file__).parent
 spec = importlib.util.spec_from_file_location("make_installer", HERE / "make-installer.py")
@@ -11,6 +16,7 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 EXE = HERE / "out/modpack-installer.exe"
+MAC = HERE / "out/modpack-installer-macos.zip"
 GOOD = {"name": "Füchse", "packwiz_url": "https://example.com/pack.toml", "memory_mb": 6144}
 
 
@@ -38,7 +44,23 @@ class Config(unittest.TestCase):
             with self.assertRaises(m.Problem):
                 m.make(b"MZ", bad)
         with self.assertRaises(m.Problem):
-            self.make(b"\x7fELF")
+            self.make(b"#!/bin/sh")
+        for bad in ("x", {"pictures": "a.jpg"}, {"pictures": ["a.gif"]}, {"accent": "red"}, {"layout": "x"}, {"font": 1}, {"pictures": ["missing.jpg"]}):
+            with self.assertRaises(m.Problem, msg=bad):
+                self.make(look=bad)
+
+    def test_art_comes_along(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            (folder / "a.jpg").write_bytes(b"AAA")
+            (folder / "b.png").write_bytes(b"BB")
+            look = {"pictures": ["a.jpg", "https://example.com/c.jpg", "a.jpg"], "lettering": "b.png", "accent": "#fff"}
+            config = json.dumps({**GOOD, "look": look}).encode()
+            for program in (b"MZ program", b"\x7fELF program"):
+                out = m.make(program, config, folder=folder)
+                self.assertTrue(out.startswith(program + b"AAABB{"))
+                self.assertIn(b'"files":[["a.jpg",3],["b.png",2]]', out)
+                self.assertEqual(m.make(out, config, replace=True, folder=folder), out)
 
 
 @unittest.skipUnless(EXE.exists(), "not built")
@@ -61,6 +83,30 @@ class Icon(unittest.TestCase):
         for bad in (b"", b"\x89PNG....", b"\0\0\1\0\1\0" + bytes(16)[:4], b"\0\0\1\0\0\0"):
             with self.assertRaises(m.Problem):
                 m.read_icon(bad)
+
+
+@unittest.skipUnless(MAC.exists(), "not built")
+class Mac(unittest.TestCase):
+    def test_signature_fits(self):
+        ico = (HERE / "src-tauri/icons/icon.ico").read_bytes()
+        config = json.dumps({**GOOD, "name": "A/B: Füchse"}).encode()
+        out = m.make(MAC.read_bytes(), config, ico)
+        self.assertEqual(m.make(out, config, ico, replace=True), out)
+        with self.assertRaises(m.Problem):
+            m.make(out, config)
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "a.zip")
+            path.write_bytes(out)
+            with zipfile.ZipFile(path) as archive:
+                info = plistlib.loads(archive.read("A_B_ Füchse Installer.app/Contents/Info.plist"))
+                self.assertEqual(info["CFBundleName"], "A/B: Füchse Installer")
+            if sys.platform == "darwin":
+                subprocess.run(["ditto", "-x", "-k", path, folder], check=True)
+                app = next(pathlib.Path(folder).glob("*.app"))
+                subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app], check=True)
+                with open(app / "Contents/Resources/pack", "ab") as pack:
+                    pack.write(b"x")
+                self.assertNotEqual(subprocess.run(["codesign", "--verify", app], capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":

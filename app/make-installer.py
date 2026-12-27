@@ -1,27 +1,77 @@
 #!/usr/bin/env python3
-"""Makes the installer of one modpack: puts the pack's config, and if given its icon, into modpack-installer.exe.
+"""Makes the installer of one modpack: puts the pack's config, its art and if given its icon into the launcher.
 
-make-installer.py [--replace] <modpack-installer.exe> <config.json> [<icon.ico>] <out.exe>
+make-installer.py [--replace] <launcher> <config.json> [<icon.ico>] <out>
 
-Runs anywhere with Python 3.9 and nothing else. The config goes to the end of the file: JSON, then its length as
-u64 little endian. The icon goes into a new resource section, as Windows' own tools would do it.
+The launcher is modpack-installer.exe for Windows, modpack-installer-linux for Linux or modpack-installer-macos.zip for the
+Mac; the finished installer is of the same kind. Files the config names are looked up beside it.
+
+Runs anywhere with Python 3.9 and nothing else. Files, JSON and the JSON's length as u64 little endian go to the end of the
+program, or on the Mac into a file of the application, whose signature is brought up to date.
 """
 import argparse
+import hashlib
+import io
 import json
 import pathlib
+import plistlib
+import re
 import struct
 import sys
+import zipfile
 from urllib.parse import urlsplit
 
 RT_ICON, RT_GROUP_ICON = 3, 14
 TEXTS = ("name", "packwiz_url", "author", "description", "logo_url", "base_pack_url", "theme", "background", "instance_id")
+LOOK_FILE, LOOK_FILES, LOOK_COLOURS = ("lettering", "font"), ("pictures", "video"), ("accent", "button", "text", "ground")
+LAYOUTS = ("edge", "foot", "center")
+ENDINGS = {
+    "pictures": (".jpg", ".jpeg", ".png", ".webp"),
+    "lettering": (".png", ".webp"),
+    "video": (".mp4", ".webm"),
+    "font": (".woff2", ".woff", ".ttf", ".otf"),
+}
+MAX_FILE = 32 * 1024 * 1024  # the installer itself refuses more
 
 
 class Problem(Exception):
     pass
 
 
-def check_config(raw):
+def is_address(text):
+    url = urlsplit(text.strip())
+    return url.scheme in ("http", "https") and bool(url.netloc)
+
+
+def check_look(look):
+    """The names of the files the look needs"""
+    if not isinstance(look, dict):
+        raise Problem("look must be an object.")
+    names = []
+    for key, value in look.items():
+        if key in LOOK_FILES:
+            if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
+                raise Problem(f"look.{key} must be a list of files or addresses.")
+        elif key not in LOOK_FILE + LOOK_COLOURS + ("layout", "note"):
+            print(f"Note: the installer does not know look.{key} and ignores it.", file=sys.stderr)
+            continue
+        elif not isinstance(value, str):
+            raise Problem(f"look.{key} must be a text.")
+        if key in LOOK_COLOURS and value and not re.fullmatch("#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
+            raise Problem(f"look.{key} must be a colour like #73dbb3.")
+        if key in ENDINGS:
+            for name in value if isinstance(value, list) else [value] if value else []:
+                if not is_address(name):
+                    if not name.lower().endswith(ENDINGS[key]):
+                        raise Problem(f"look.{key}: {name} is not one of {', '.join(ENDINGS[key])}.")
+                    names.append(name)
+    if look.get("layout", "edge") not in LAYOUTS:
+        raise Problem(f"look.layout must be one of {', '.join(LAYOUTS)}.")
+    return list(dict.fromkeys(names))
+
+
+def check_config(raw, folder=None):
+    """What is appended: the files the config names, the config, its length."""
     try:
         config = json.loads(raw)
     except ValueError as e:
@@ -29,7 +79,7 @@ def check_config(raw):
     if not isinstance(config, dict):
         raise Problem("The config must be a JSON object.")
     for key in config:
-        if key not in TEXTS + ("memory_mb",):
+        if key not in TEXTS + ("memory_mb", "look"):
             print(f"Note: the installer does not know {key!r} and ignores it.", file=sys.stderr)
     for key in TEXTS:
         if key in config and not isinstance(config[key], str):
@@ -38,19 +88,29 @@ def check_config(raw):
         if not config.get(key, "").strip():
             raise Problem(f"{key} is missing.")
     for key in ("packwiz_url", "logo_url", "base_pack_url"):
-        url = urlsplit(config.get(key, "").strip())
-        if config.get(key) and (url.scheme not in ("http", "https") or not url.netloc):
+        if config.get(key) and not is_address(config[key]):
             raise Problem(f"{key} must be an http(s) address.")
     if config.get("theme", "dark") not in ("dark", "light", ""):
         raise Problem("theme must be dark or light.")
     memory = config.get("memory_mb", 512)
     if type(memory) is not int or not 512 <= memory <= 1024 * 1024:
         raise Problem("memory_mb must be a whole number, at least 512.")
-    return json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode()
+    config.pop("files", None)
+    contents = []
+    for name in check_look(config["look"]) if "look" in config else []:
+        try:
+            contents.append((folder or pathlib.Path()).joinpath(name).read_bytes())
+        except OSError as e:
+            raise Problem(f"{name} cannot be read: {e.strerror}")
+        if len(contents[-1]) > MAX_FILE:
+            raise Problem(f"{name} is larger than {MAX_FILE // 1024 // 1024} MB.")
+        config.setdefault("files", []).append([name, len(contents[-1])])
+    text = json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode()
+    return b"".join(contents) + text + struct.pack("<Q", len(text))
 
 
 def config_start(exe):
-    """Where an appended config begins, None without one."""
+    """Where the appended config, or its first file, begins; None without one."""
     if len(exe) < 8:
         return None
     length = struct.unpack("<Q", exe[-8:])[0]
@@ -60,7 +120,9 @@ def config_start(exe):
         found = json.loads(exe[-8 - length : -8])
     except ValueError:
         return None
-    return len(exe) - 8 - length if isinstance(found, dict) else None
+    if not isinstance(found, dict):
+        return None
+    return len(exe) - 8 - length - sum(size for _, size in found.get("files", []))
 
 
 def align(n, to):
@@ -223,23 +285,133 @@ def set_icon(data, ico):
     return bytes(exe.data)
 
 
-def make(exe, config, icon=None, replace=False):
-    config = check_config(config)
-    start = config_start(exe)
+class App:
+    """A zipped application for the Mac with an ad hoc signature, which anybody may renew: it says that nothing is
+    damaged, not who made it. Resources/pack holds what other systems have at the end of the program."""
+
+    def __init__(self, data):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.entries = [(info, archive.read(info)) for info in archive.infolist()]
+        self.names = {info.filename.split("/", 1)[1]: i for i, (info, _) in enumerate(self.entries) if ".app/" in info.filename}
+        if "Contents/_CodeSignature/CodeResources" not in self.names:
+            raise Problem("The launcher is not a signed application for the Mac.")
+        self.seal = plistlib.loads(self["Contents/_CodeSignature/CodeResources"])
+        self.info = plistlib.loads(self["Contents/Info.plist"])
+
+    def __contains__(self, name):
+        return name in self.names
+
+    def __getitem__(self, name):
+        return self.entries[self.names[name]][1]
+
+    def __setitem__(self, name, data):
+        if name not in self.names:
+            like = self.entries[self.names["Contents/Info.plist"]][0]
+            info = zipfile.ZipInfo(like.filename.split("/")[0] + "/" + name, like.date_time)
+            info.external_attr, info.create_system = like.external_attr, like.create_system
+            self.names[name] = len(self.entries)
+            self.entries.append((info, b""))
+        self.entries[self.names[name]] = self.entries[self.names[name]][0], data
+
+    def set_resource(self, name, data):
+        self["Contents/Resources/" + name] = data
+        self.seal["files"]["Resources/" + name] = hashlib.sha1(data).digest()
+        self.seal["files2"]["Resources/" + name] = {"hash2": hashlib.sha256(data).digest()}
+
+    def finish(self, title):
+        self.info["CFBundleName"] = self.info["CFBundleDisplayName"] = title
+        self["Contents/Info.plist"] = plistlib.dumps(self.info)
+        self["Contents/_CodeSignature/CodeResources"] = plistlib.dumps(self.seal)
+        program = "Contents/MacOS/" + self.info["CFBundleExecutable"]
+        self[program] = sign(self[program], {1: self["Contents/Info.plist"], 3: self["Contents/_CodeSignature/CodeResources"]})
+        folder = "".join("_" if c in '/:\\' or ord(c) < 32 else c for c in title) + ".app/"
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+            for info, data in self.entries:
+                new = zipfile.ZipInfo(folder + info.filename.split("/", 1)[1] if ".app/" in info.filename else info.filename, info.date_time)
+                new.external_attr, new.create_system, new.compress_type = info.external_attr, info.create_system, zipfile.ZIP_DEFLATED
+                archive.writestr(new, data)
+        return out.getvalue()
+
+
+def sign(program, sealed):
+    """Puts the hashes of Info.plist (1) and CodeResources (3) into the signature of each processor's program."""
+    data = bytearray(program)
+    starts = [0]
+    if data[:4] == b"\xca\xfe\xba\xbe":
+        starts = [struct.unpack_from(">I", data, 16 + i * 20)[0] for i in range(struct.unpack_from(">I", data, 4)[0])]
+    for start in starts:
+        if data[start : start + 4] != b"\xcf\xfa\xed\xfe":
+            raise Problem("The launcher is not a 64 bit program for the Mac.")
+        at, signature = start + 32, None
+        for _ in range(struct.unpack_from("<I", data, start + 16)[0]):
+            command, size = struct.unpack_from("<II", data, at)
+            if command == 0x1D:
+                signature = start + struct.unpack_from("<I", data, at + 8)[0]
+            at += size
+        if signature is None:
+            raise Problem("The launcher is not signed. Sign it first: codesign -s -")
+        for i in range(struct.unpack_from(">I", data, signature + 8)[0]):
+            blob = signature + struct.unpack_from(">I", data, signature + 16 + i * 8)[0]
+            magic, length = struct.unpack_from(">II", data, blob)
+            if magic == 0xFADE0B01 and length > 8:
+                raise Problem("The launcher is signed with a certificate. Use the plain one and sign the finished installer.")
+            if magic != 0xFADE0C02:
+                continue
+            hashes, _, special = struct.unpack_from(">3I", data, blob + 16)
+            size, kind = data[blob + 36], data[blob + 37]
+            for slot, content in sealed.items():
+                if kind not in (1, 2) or special < slot:
+                    raise Problem("The signature of the launcher is of an unknown kind.")
+                place = blob + hashes - slot * size
+                data[place : place + size] = (hashlib.sha1 if kind == 1 else hashlib.sha256)(content).digest()
+    return bytes(data)
+
+
+def pngs(ico):
+    """Size and data of the pngs in an ico file"""
+    return [(entry[0] or 256, data) for entry, data in read_icon(ico) if data[:4] == b"\x89PNG"]
+
+
+def icns(pictures):
+    kinds = {16: b"icp4", 32: b"icp5", 64: b"icp6", 128: b"ic07", 256: b"ic08"}
+    body = b"".join(kinds[size] + struct.pack(">I", len(data) + 8) + data for size, data in pictures if size in kinds)
+    if not body:
+        raise Problem("For the Mac the icon must hold a png of 256 pixels.")
+    return b"icns" + struct.pack(">I", len(body) + 8) + body
+
+
+TWICE = "This launcher already holds a config. Use the plain one, or --replace."
+
+
+def make(launcher, config, icon=None, replace=False, folder=None):
+    pack = check_config(config, folder)
+    if launcher[:2] == b"PK":
+        app = App(launcher)
+        if "Contents/Resources/pack" in app and not replace:
+            raise Problem(TWICE)
+        app.set_resource("pack", pack)
+        if icon is not None:
+            app.set_resource("icon.icns", icns(pngs(icon)))
+        return app.finish(json.loads(config)["name"].strip() + " Installer")
+    start = config_start(launcher)
     if start is not None:
         if not replace:
-            raise Problem("This launcher already holds a config. Use the plain modpack-installer.exe, or --replace.")
-        exe = exe[:start]
-    if exe[:2] != b"MZ":
-        raise Problem("The launcher is not a Windows program.")
-    if icon is not None:
-        exe = set_icon(exe, icon)
-    return exe + config + struct.pack("<Q", len(config))
+            raise Problem(TWICE)
+        launcher = launcher[:start]
+    if launcher[:4] == b"\x7fELF":
+        if icon is not None:
+            print("Note: a Linux program has no icon of its own; it is left out.", file=sys.stderr)
+    elif launcher[:2] != b"MZ":
+        raise Problem("The launcher is neither for Windows nor for Linux nor for the Mac.")
+    elif icon is not None:
+        launcher = set_icon(launcher, icon)
+    return launcher + pack
 
 
 def main():
     parser = argparse.ArgumentParser(description="Makes the installer of one modpack.")
-    parser.add_argument("launcher", type=pathlib.Path, help="modpack-installer.exe")
+    parser.add_argument("launcher", type=pathlib.Path, help="modpack-installer.exe, modpack-installer-linux or modpack-installer-macos.zip")
     parser.add_argument("config", type=pathlib.Path, help="config.json")
     parser.add_argument("icon", type=pathlib.Path, nargs="?", help="icon.ico")
     parser.add_argument("out", type=pathlib.Path, help="the finished installer")
@@ -247,9 +419,11 @@ def main():
     args = parser.parse_args()
     try:
         icon = args.icon.read_bytes() if args.icon else None
-        out = make(args.launcher.read_bytes(), args.config.read_bytes(), icon, args.replace)
+        out = make(args.launcher.read_bytes(), args.config.read_bytes(), icon, args.replace, args.config.parent)
         args.out.write_bytes(out)
-    except (Problem, OSError) as e:
+        if out[:4] == b"\x7fELF":
+            args.out.chmod(0o755)
+    except (Problem, OSError, zipfile.BadZipFile) as e:
         sys.exit(str(e))
     print(f"{args.out}: {len(out)} bytes")
 

@@ -1,0 +1,13 @@
+name = "Test Pack"
+author = "packwiz-launcher"
+version = "1"
+pack-format = "packwiz:1.1.0"
+
+[index]
+file = "index.toml"
+hash-format = "sha256"
+hash = "11b390f3b68a94f563759b6c4530c0fc3bad1b517fea124de81af728664def2b"
+
+[versions]
+fabric = "0.16.14"
+minecraft = "1.20.1"

@@ -1,0 +1,16 @@
+{
+  "name": "Test Pack",
+  "author": "packwiz-launcher",
+  "description": "Shows and tests what the installer can do. It holds no mods.",
+  "packwiz_url": "http://127.0.0.1:8765/pack.toml",
+  "memory_mb": 2048,
+  "instance_id": "test-pack",
+  "look": {
+    "layout": "edge",
+    "pictures": ["art/evening.jpg", "art/night.jpg", "art/day.jpg"],
+    "video": ["art/waves.webm"],
+    "accent": "#f2b45c",
+    "ground": "#141c26",
+    "note": "Not an official Minecraft product."
+  }
+}
