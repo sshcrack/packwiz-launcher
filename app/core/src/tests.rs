@@ -193,6 +193,18 @@ fn memory_set_by_the_player_stays() {
 }
 
 #[test]
+fn repairs_lost_settings() {
+    let lab = Lab::new();
+    lab.run().unwrap();
+    lab.write("lab/minecraft/options.txt", "mine");
+    fs::remove_file(lab.path("lab/instance.cfg")).unwrap();
+    fs::write(lab.path("lab/mmc-pack.json"), "{ broken").unwrap();
+    assert_eq!(lab.run().unwrap(), "lab");
+    assert_eq!(lab.cfg("lab").get("name").unwrap(), "Müller, Pack!");
+    assert!(lab.read("lab/mmc-pack.json").contains("fabric") && lab.read("lab/minecraft/options.txt") == "mine");
+}
+
+#[test]
 fn takes_over_old_and_renamed_instances_but_no_others() {
     let mut lab = Lab::new();
     // The first version of the installer: random name, no mark, unquoted command

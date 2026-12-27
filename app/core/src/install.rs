@@ -149,7 +149,7 @@ fn find_instance(instances: &Path, config: &PackConfig) -> Result<Option<PathBuf
         }
     };
     let Ok(dir) = fs::read_dir(instances) else { return Ok(None) };
-    let mut found: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|path| path.join("instance.cfg").is_file() && ours(path)).collect();
+    let mut found: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|path| ours(path)).collect();
     // A copy made in Prism carries the mark as well; the original keeps the name.
     found.sort_by_key(|path| (path.file_name().is_none_or(|name| *name != *id), path.clone()));
     Ok(found.into_iter().next())
@@ -191,6 +191,7 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 fn write_settings(config: &PackConfig, instance: &Path, new: bool) -> Result<()> {
     let path = instance.join("instance.cfg");
+    let new = new || !path.exists();
     let mut cfg = Ini::load(&path)?;
     let old: Option<Mark> = if new { None } else { fs::read(instance.join(MARK)).ok().and_then(|json| serde_json::from_slice(&json).ok()) };
     if new {
