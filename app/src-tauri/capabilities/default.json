@@ -1,19 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": [
-    "main"
-  ],
-  "permissions": [
-    "core:default",
-    "opener:default",
-    "core:window:default",
-    "core:window:allow-start-dragging",
-    "core:window:allow-close",
-    "core:window:allow-minimize",
-    "dialog:default",
-    "log:default",
-    "os:default"
-  ]
+  "description": "What the window may do besides calling the installer's own commands",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
 }

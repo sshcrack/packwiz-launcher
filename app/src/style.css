@@ -1,0 +1,140 @@
+[data-theme="dark"] {
+  --panel: #1f2023;
+  --edge: #0d0d0f;
+  --text: #f1f1f1;
+  --quiet: #a9abb0;
+  --button: #393b41;
+  --error: #ff9d92;
+}
+[data-theme="light"] {
+  --panel: #f4f4f2;
+  --edge: #55565a;
+  --text: #1c1d20;
+  --quiet: #5d6067;
+  --button: #d6d7d9;
+  --error: #a3180c;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  user-select: none;
+  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+main {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--text);
+  background-size: 64px;
+  image-rendering: pixelated;
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 460px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 24px;
+  background: var(--panel);
+  border: 3px solid var(--edge);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+header img {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+p {
+  margin: 0;
+}
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.quiet,
+summary,
+details p {
+  color: var(--quiet);
+}
+.small {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--error);
+}
+.error,
+code {
+  user-select: text;
+}
+code {
+  display: block;
+  margin-top: 4px;
+  font: 13px Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+button {
+  padding: 7px 14px;
+  margin-right: 8px;
+  color: var(--text);
+  font: inherit;
+  background: var(--button);
+  border: 2px solid var(--edge);
+}
+button:hover {
+  filter: brightness(1.12);
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+button.main {
+  width: 100%;
+  margin: 0;
+  padding: 11px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  background: #357a2c;
+  box-shadow: inset 0 2px #6cb35f, inset 0 -4px #245a1d;
+}
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+details p {
+  margin: 8px 0;
+}
+progress {
+  width: 100%;
+  height: 18px;
+  margin-bottom: 8px;
+  appearance: none;
+  background: var(--edge);
+  border: 2px solid var(--edge);
+}
+progress::-webkit-progress-bar {
+  background: var(--edge);
+}
+progress::-webkit-progress-value {
+  background: #5fae50;
+}
