@@ -1,6 +1,6 @@
 [workspace]
-members = ["core", "src-tauri"]
-default-members = ["core", "src-tauri"]
+members = ["core", "linux-start", "src-tauri"]
+default-members = ["core", "linux-start", "src-tauri"]
 resolver = "3"
 
 [profile.release]

@@ -1,14 +1,19 @@
-//! The pack description appended to the installer: `<exe><JSON><length of the JSON as u64, little endian>`.
+//! The pack description appended to the installer: `<exe><files><JSON><length of the JSON as u64, little endian>`.
+//! The files, often none, lie one after the other in the order of the JSON's `files`.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::net::Net;
+
 const MAX_CONFIG: u64 = 1024 * 1024;
+/// A picture or video of a pack
+const MAX_ART: u64 = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct PackConfig {
@@ -35,26 +40,84 @@ pub struct PackConfig {
     /// Folder name of the instance. Without it the name of the pack is used.
     #[serde(default)]
     pub instance_id: Option<String>,
+    /// The pack's own art. Without it the window is small and plain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
+    /// Name and size of each file in front of this JSON
+    #[serde(default, skip_serializing)]
+    pub files: Vec<(String, u64)>,
+}
+
+/// Every picture, video and font is an http(s) address or the name of a file in the installer.
+/// The window decides what the texts mean and passes over what it cannot use.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+pub struct Look {
+    pub layout: String,
+    pub pictures: Vec<String>,
+    /// The same silent loop in one or more formats
+    pub video: Vec<String>,
+    /// The name of the pack as a picture
+    pub lettering: String,
+    pub font: String,
+    pub accent: String,
+    pub button: String,
+    pub text: String,
+    pub ground: String,
+    /// Small print
+    pub note: String,
+}
+
+/// A config together with the files that came with it
+pub struct Package {
+    pub config: PackConfig,
+    file: PathBuf,
+    /// Where the first file starts
+    start: u64,
+}
+
+impl Package {
+    /// Reads what was appended to `file`.
+    pub fn read(file: &Path) -> Result<Self> {
+        let missing = "There is no modpack in this installer. Download it again.";
+        let mut from = File::open(file).context("The installer cannot read its own file.")?;
+        let size = from.metadata()?.len();
+        ensure!(size > 8, missing);
+        from.seek(SeekFrom::End(-8))?;
+        let mut length = [0; 8];
+        from.read_exact(&mut length)?;
+        let length = u64::from_le_bytes(length);
+        ensure!(length > 0 && length <= MAX_CONFIG.min(size - 8), missing);
+        let json_start = size - 8 - length;
+        from.seek(SeekFrom::Start(json_start))?;
+        let mut json = vec![0; length as usize];
+        from.read_exact(&mut json)?;
+        let config = PackConfig::parse(&json)?;
+        let files = config.files.iter().try_fold(0u64, |sum, (_, size)| sum.checked_add(*size));
+        let start = files.and_then(|files| json_start.checked_sub(files)).context("This installer is damaged. Download it again.")?;
+        Ok(Self { config, file: file.to_owned(), start })
+    }
+
+    /// A picture, video or font of the pack
+    pub fn art(&self, name: &str) -> Result<Vec<u8>> {
+        let mut at = self.start;
+        for (file, size) in &self.config.files {
+            if file == name {
+                ensure!(*size <= MAX_ART, "{name} is too large.");
+                let mut from = File::open(&self.file)?;
+                from.seek(SeekFrom::Start(at))?;
+                let mut out = vec![0; *size as usize];
+                from.read_exact(&mut out)?;
+                return Ok(out);
+            }
+            at += size;
+        }
+        ensure!(name.starts_with("https://") || name.starts_with("http://"), "{name} is not in the installer.");
+        Net::new()?.small(name, MAX_ART)
+    }
 }
 
 impl PackConfig {
-    /// Reads what was appended to the file `exe`.
-    pub fn read_from(exe: &Path) -> Result<Self> {
-        let mut file = File::open(exe).context("The installer cannot read its own file.")?;
-        let size = file.metadata()?.len();
-        let missing = "There is no modpack in this installer. Download it again.";
-        ensure!(size > 8, missing);
-        file.seek(SeekFrom::End(-8))?;
-        let mut length = [0; 8];
-        file.read_exact(&mut length)?;
-        let length = u64::from_le_bytes(length);
-        ensure!(length > 0 && length <= MAX_CONFIG.min(size - 8), missing);
-        file.seek(SeekFrom::End(-8 - length as i64))?;
-        let mut json = vec![0; length as usize];
-        file.read_exact(&mut json)?;
-        Self::parse(&json)
-    }
-
     pub fn parse(json: &[u8]) -> Result<Self> {
         let config: Self = serde_json::from_slice(json)
             .context("The modpack description in this installer is damaged. Download it again.")?;
@@ -119,11 +182,24 @@ mod tests {
     fn reads_what_the_website_appends() {
         let json = r#"{"name":"Füchse","author":"a","description":"d","logo_url":"https://x/l.png","packwiz_url":"https://x/pack.toml","base_pack_url":"https://x/b.zip","theme":"dark","background":"stone"}"#;
         let (_dir, path) = exe(json.as_bytes(), json.len() as u64);
-        let config = PackConfig::read_from(&path).unwrap();
+        let config = Package::read(&path).unwrap().config;
         assert_eq!(config.name, "Füchse");
         assert_eq!(config.base_pack_url(), Some("https://x/b.zip"));
         assert_eq!((config.memory_mb, config.instance_id.clone()), (None, None));
         assert_eq!(config.id(), "Füchse");
+    }
+
+    #[test]
+    fn files_in_the_installer() {
+        let json = r#"{"name":"A","packwiz_url":"https://x/pack.toml","look":{"pictures":["b","https://x/c"]},"files":[["a",3],["b",2]]}"#;
+        let (_dir, path) = exe(format!("AAABB{json}").as_bytes(), json.len() as u64);
+        let package = Package::read(&path).unwrap();
+        assert_eq!((package.art("a").unwrap(), package.art("b").unwrap()), (b"AAA".to_vec(), b"BB".to_vec()));
+        assert!(package.art("c").is_err() && package.art("/etc/passwd").is_err());
+        assert_eq!(package.config.look.unwrap().pictures.len(), 2);
+        let json = json.replace("3]", "9999]");
+        let (_dir, path) = exe(json.as_bytes(), json.len() as u64);
+        assert!(Package::read(&path).is_err());
     }
 
     #[test]
@@ -139,7 +215,7 @@ mod tests {
         let good = br#"{"name":"A","packwiz_url":"https://x/pack.toml"}"#;
         for length in [0, 9999, u64::MAX] {
             let (_dir, path) = exe(good, length);
-            assert!(PackConfig::read_from(&path).is_err());
+            assert!(Package::read(&path).is_err());
         }
         for bad in [
             r#"{"packwiz_url":"https://x"}"#,

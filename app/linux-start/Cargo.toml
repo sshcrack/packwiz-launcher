@@ -1,0 +1,8 @@
+[package]
+name = "linux-start"
+version = "0.2.0"
+edition = "2024"
+description = "Starts the Linux installer, or says what the system lacks"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

@@ -23,12 +23,21 @@ impl Net {
 
     fn get(&self, url: &str) -> Result<Response> {
         log::info!("GET {url}");
-        Ok(self.0.get(url).send()?.error_for_status()?)
+        // Players post pictures of errors; the address may not be for everybody. The log has it.
+        Ok(self.0.get(url).send().and_then(|answer| answer.error_for_status()).map_err(|e| e.without_url())?)
     }
 
     pub fn bytes(&self, url: &str) -> Result<Vec<u8>> {
         let mut out = Vec::new();
         self.copy(url, &mut out, None, &mut |_| ())?;
+        Ok(out)
+    }
+
+    /// A file of at most `limit` bytes
+    pub fn small(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.get(url)?.take(limit + 1).read_to_end(&mut out)?;
+        ensure!(out.len() as u64 <= limit, "{url} is too large.");
         Ok(out)
     }
 

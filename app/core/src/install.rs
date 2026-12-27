@@ -4,7 +4,6 @@ use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -21,6 +20,13 @@ use crate::{pack, system};
 const BOOTSTRAP: &str = "packwiz_bootstrap.jar";
 /// Marks an instance as ours and remembers what we last set, so that later runs leave a player's own changes alone.
 const MARK: &str = "packwiz-launcher.json";
+const SHORTCUT_ICON: &str = if cfg!(windows) {
+    "icon.ico"
+} else if cfg!(target_os = "macos") {
+    "icon.icns"
+} else {
+    "icon.png"
+};
 const GAME_FOLDERS: [&str; 2] = ["minecraft", ".minecraft"];
 
 type Progress<'a> = &'a mut dyn FnMut(f32, &str);
@@ -33,15 +39,14 @@ struct Mark {
 
 #[derive(Clone, Debug)]
 pub struct Installed {
-    pub exe: PathBuf,
+    pub location: Location,
     pub instance: String,
 }
 
 /// Installs or repairs the pack. `folder` = a Prism the player chose, or where a portable one shall go.
 /// `app_data` is the installer's own folder for settings.
 pub fn install(config: &PackConfig, folder: Option<&Path>, app_data: &Path, progress: Progress) -> Result<Installed> {
-    ensure!(system::SUPPORTED, "This installer only works on Windows. Elsewhere, install Prism Launcher and import the pack there.");
-    let lock = File::create(std::env::temp_dir().join("packwiz-launcher.lock"))?;
+    let lock = lock_file(app_data)?;
     ensure!(lock.try_lock().is_ok(), "This installer is already running in another window.");
 
     let net = Net::new()?;
@@ -50,33 +55,39 @@ pub fn install(config: &PackConfig, folder: Option<&Path>, app_data: &Path, prog
     let versions = pack_versions(&net, config)?;
 
     // An open Prism would write its old settings over ours, and its setup would kill it together with a running game.
-    while system::is_running(prism::EXE) {
+    let found = locate(config, folder);
+    while system::is_running(found.as_ref()) {
         progress(0.02, "Close Minecraft and Prism Launcher to continue");
         std::thread::sleep(Duration::from_millis(500));
     }
-    let location = match prism::locate(folder) {
+    let location = match found {
         Some(location) => location,
-        None => prism::install(&net, &temp.0, folder, &mut |p, text| progress(0.02 + p * 0.73, text))?,
+        None => {
+            system::install_prism(&net, &temp.0, folder, &mut |p, text| progress(0.02 + p * 0.73, text))?;
+            locate(config, folder).context("Prism Launcher was installed but cannot be found. Choose its folder under Options.")?
+        }
     };
     log::info!("Prism Launcher: {location:?}");
 
     let instance = install_pack(&net, config, &versions, &location, &mut |p, text| progress(0.75 + p * 0.23, text))?;
     progress(0.98, "Creating shortcuts");
-    let icon = location.instances()?.join(&instance).join("icon.ico");
-    system::create_shortcuts(&file_name(&config.name), &location.exe, &format!("-l \"{instance}\""), &icon)
+    let icon = location.instances()?.join(&instance).join(SHORTCUT_ICON);
+    system::create_shortcuts(&file_name(&config.name), &config.id(), &location, &instance, &icon)
         .context("The shortcuts could not be created. The modpack itself is installed: start it in Prism Launcher.")?;
     prism::remember_folder(app_data, &config.id(), folder)?;
     progress(1.0, "Done");
-    Ok(Installed { exe: location.exe, instance })
+    Ok(Installed { location, instance })
 }
 
-pub fn play(installed: &Installed) -> Result<()> {
-    Command::new(&installed.exe)
-        .args(["-l", &installed.instance])
-        .current_dir(installed.exe.parent().unwrap())
-        .spawn()
-        .context("Prism Launcher could not be started. Use the shortcut on the desktop.")?;
-    Ok(())
+/// One installer at a time. The file lies in the user's own folder: the temporary one may be shared.
+fn lock_file(app_data: &Path) -> Result<File> {
+    fs::create_dir_all(app_data)?;
+    Ok(File::create(app_data.join("lock"))?)
+}
+
+/// The Prism to use
+pub fn locate(config: &PackConfig, folder: Option<&Path>) -> Option<Location> {
+    prism::locate(folder, |location| location.instances().and_then(|instances| find_instance(&instances, config)).is_ok_and(|found| found.is_some()))
 }
 
 fn pack_versions(net: &Net, config: &PackConfig) -> Result<toml::Table> {
@@ -221,13 +232,13 @@ fn write_settings(config: &PackConfig, instance: &Path, new: bool) -> Result<()>
 
 /// One picture for Prism's list, one for the shortcuts. A missing logo does not stop the installation.
 fn write_icons(net: &Net, config: &PackConfig, icons: &Path, instance: &Path) -> Result<()> {
-    let (png, ico) = (icons.join(format!("{}.png", config.id())), instance.join("icon.ico"));
+    let (png, shortcut) = (icons.join(format!("{}.png", config.id())), instance.join(SHORTCUT_ICON));
     let logo = net.bytes(&config.logo_url).and_then(|bytes| Ok(image::load_from_memory(&bytes)?));
     let logo = match logo {
         Ok(logo) => logo,
         Err(e) => {
             log::warn!("No logo from {:?}: {e:#}", config.logo_url);
-            if png.is_file() && ico.is_file() {
+            if png.is_file() && shortcut.is_file() {
                 return Ok(());
             }
             image::load_from_memory(include_bytes!("../assets/icon.png"))?
@@ -240,8 +251,20 @@ fn write_icons(net: &Net, config: &PackConfig, icons: &Path, instance: &Path) ->
         Ok(out.into_inner())
     };
     fs::create_dir_all(icons)?;
-    net::write(&png, &encode(ImageFormat::Png)?)?;
-    net::write(&ico, &encode(ImageFormat::Ico)?)
+    let picture = encode(ImageFormat::Png)?;
+    net::write(&png, &picture)?;
+    let icon = match SHORTCUT_ICON {
+        "icon.ico" => encode(ImageFormat::Ico)?,
+        "icon.icns" => icns(&picture),
+        _ => picture,
+    };
+    net::write(&shortcut, &icon)
+}
+
+/// Apple's icon file with a single picture, a png of 256 pixels
+fn icns(png: &[u8]) -> Vec<u8> {
+    let size = |n: usize| (n as u32).to_be_bytes();
+    [b"icns", &size(png.len() + 16)[..], b"ic08", &size(png.len() + 8), png].concat()
 }
 
 /// 256 is the largest size an ico can have.

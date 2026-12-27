@@ -91,7 +91,7 @@ impl Lab {
 
     fn run(&self) -> Result<String> {
         let net = Net::with_timeout(Duration::from_secs(5))?;
-        let location = Location { exe: self.dir.path().join(prism::EXE), data: self.dir.path().to_owned() };
+        let location = Location::new(self.dir.path().join("prismlauncher"), self.dir.path().to_owned());
         install_pack(&net, &self.config, &pack_versions(&net, &self.config)?, &location, &mut |p, _| assert!((0.0..=1.0).contains(&p)))
     }
 
@@ -136,10 +136,11 @@ fn fresh_instance_without_base_pack() {
     assert_eq!(cfg.get("PreLaunchCommand").unwrap(), format!("\"$INST_JAVA\" -jar packwiz_bootstrap.jar {}/pack.toml", lab.server.url));
     assert!(lab.read("lab/mmc-pack.json").contains("net.fabricmc.fabric-loader"));
     assert!(lab.path("lab/minecraft/packwiz_bootstrap.jar").is_file());
-    for icon in ["../icons/lab.png", "lab/icon.ico"] {
-        let icon = image::open(lab.path(icon)).unwrap();
-        assert_eq!((icon.width(), icon.height()), (256, 256));
-    }
+    let icon = image::open(lab.path("../icons/lab.png")).unwrap();
+    assert_eq!((icon.width(), icon.height()), (256, 256));
+    let shortcut = fs::read(lab.path("lab").join(SHORTCUT_ICON)).unwrap();
+    let start: &[u8] = if cfg!(windows) { b"\0\0\x01\0" } else if cfg!(target_os = "macos") { b"icns" } else { b"\x89PNG" };
+    assert!(shortcut.starts_with(start));
     assert_eq!(lab.folders(), ["lab"]);
 }
 
