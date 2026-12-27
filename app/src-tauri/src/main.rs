@@ -161,6 +161,11 @@ fn main() {
     if std::path::Path::new("/proc/driver/nvidia/version").exists() {
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
+    // Made by linux-start where a program may not run from memory
+    #[cfg(target_os = "linux")]
+    if let Some(copy) = std::env::current_exe().ok().filter(|exe| exe.file_name().is_some_and(|name| name.to_string_lossy().starts_with("modpack-installer~"))) {
+        let _ = std::fs::remove_file(copy);
+    }
     tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()

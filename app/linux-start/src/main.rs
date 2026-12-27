@@ -4,9 +4,10 @@
 #[cfg(target_os = "linux")]
 fn main() {
     use std::ffi::CStr;
-    use std::fs::File;
+    use std::fs::{File, OpenOptions};
     use std::io::{Seek, SeekFrom, copy};
     use std::os::fd::FromRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::process::CommandExt;
     use std::process::Command;
 
@@ -28,16 +29,26 @@ fn main() {
              Debian, Ubuntu, Mint: libwebkit2gtk-4.1-0\nFedora: webkit2gtk4.1\nArch: webkit2gtk-4.1\nopenSUSE: libwebkit2gtk-4_1-0",
         );
     }
+    let run = |program: &str| Command::new(program).arg0("modpack-installer").args(std::env::args_os().skip(1)).exec();
     let start = || -> std::io::Result<std::io::Error> {
         let mut own = File::open("/proc/self/exe")?;
-        own.seek(SeekFrom::Start(length_of_program(&own)?))?;
-        // Runs from memory: nothing to unpack, nothing to clean up.
+        let length = length_of_program(&own)?;
+        own.seek(SeekFrom::Start(length))?;
+        // From memory: nothing to unpack, nothing to clean up.
         let memory = unsafe { libc::memfd_create(c"modpack-installer".as_ptr(), 0) };
-        if memory < 0 {
-            return Err(std::io::Error::last_os_error());
+        if memory >= 0 {
+            copy(&mut own, &mut unsafe { File::from_raw_fd(libc::dup(memory)) })?;
+            run(&format!("/proc/self/fd/{memory}"));
         }
-        copy(&mut own, &mut unsafe { File::from_raw_fd(libc::dup(memory)) })?;
-        Ok(Command::new(format!("/proc/self/fd/{memory}")).arg0("modpack-installer").args(std::env::args_os().skip(1)).exec())
+        // Some systems forbid that. The installer deletes this file as soon as it runs.
+        let path = std::env::temp_dir().join(format!("modpack-installer~{}", std::process::id()));
+        let mut file = OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+        own.seek(SeekFrom::Start(length))?;
+        copy(&mut own, &mut file)?;
+        drop(file);
+        let error = run(&path.to_string_lossy());
+        let _ = std::fs::remove_file(path);
+        Ok(error)
     };
     let error = start().unwrap_or_else(|e| e);
     fail(&format!("The installer could not be started: {error}"))
