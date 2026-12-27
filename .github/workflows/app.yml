@@ -1,0 +1,45 @@
+name: App
+
+on:
+  push:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo test --locked -p installer-core
+      - run: cargo build --release --locked -p modpack-installer --features custom-protocol
+      - run: |
+          mkdir -Force out
+          cp target/release/modpack-installer.exe out/
+          python -m unittest test_make_installer.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modpack-installer
+          path: app/out/modpack-installer.exe
