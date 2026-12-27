@@ -79,17 +79,18 @@ impl PackConfig {
         self.base_pack_url.as_deref().map(str::trim).filter(|url| !url.is_empty())
     }
 
+    /// Java dislikes `!` in paths.
     pub fn id(&self) -> String {
-        file_name(self.instance_id.as_deref().filter(|id| !id.trim().is_empty()).unwrap_or(&self.name))
+        file_name(self.instance_id.as_deref().filter(|id| !id.trim().is_empty()).unwrap_or(&self.name)).replace('!', "_")
     }
 }
 
-/// Turns any text into a name Windows (and Java, which dislikes `!`) accepts for a file or folder.
+/// Turns any text into a name Windows accepts for a file or folder.
 pub fn file_name(text: &str) -> String {
     let name: String = text
         .trim()
         .chars()
-        .map(|c| if c.is_control() || r#"<>:"/\|?*!"#.contains(c) { '_' } else { c })
+        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
         .take(60)
         .collect();
     let name = name.trim_matches([' ', '.']).to_owned();
@@ -168,7 +169,7 @@ mod tests {
             ("com1.txt", "_com1.txt"),
             ("Conquest", "Conquest"),
             ("...", "modpack"),
-            ("Größe!", "Größe_"),
+            ("Größe!", "Größe!"),
         ] {
             assert_eq!(file_name(from), to);
         }

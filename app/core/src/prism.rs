@@ -57,7 +57,8 @@ impl Location {
     /// A folder from prismlauncher.cfg; relative ones start at the data folder.
     fn configured(&self, key: &str, default: &str) -> Result<PathBuf> {
         let value = Ini::load(&self.data.join("prismlauncher.cfg"))?.get(key).filter(|dir| !dir.is_empty());
-        Ok(self.data.join(value.as_deref().unwrap_or(default)))
+        // Prism writes forward slashes; taking the path apart and together again gives Windows its own.
+        Ok(self.data.join(value.as_deref().unwrap_or(default)).components().collect())
     }
 
     pub fn instances(&self) -> Result<PathBuf> {
