@@ -1,0 +1,10 @@
+[workspace]
+members = ["core", "src-tauri"]
+default-members = ["core", "src-tauri"]
+resolver = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
