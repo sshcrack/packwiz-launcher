@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type Look = {
   layout: string;
@@ -67,6 +68,7 @@ async function film(names: string[]) {
 /** Shows the pack's art on `stage`. What cannot be loaded or played is left out. */
 export class Show {
   private scenes = 0;
+  private minimised = false;
   private video?: HTMLVideoElement;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
   private pictures: string[];
@@ -77,6 +79,11 @@ export class Show {
   ) {
     this.pictures = [...look.pictures];
     document.addEventListener("visibilitychange", this.rest);
+    // Windows does not count a minimised window as hidden.
+    void listen<boolean>("minimised", ({ payload }) => {
+      this.minimised = payload;
+      this.rest();
+    });
     this.still.addEventListener("change", this.rest);
   }
 
@@ -146,7 +153,7 @@ export class Show {
 
   /** Nothing moves in a hidden window or for somebody who asked for less motion. */
   private rest = () => {
-    const rest = document.hidden || this.still.matches;
+    const rest = document.hidden || this.minimised || this.still.matches;
     for (const animation of document.getAnimations()) {
       if (animation instanceof CSSTransition) continue;
       if (rest) animation.pause();

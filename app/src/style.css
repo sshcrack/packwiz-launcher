@@ -269,19 +269,22 @@ progress::-webkit-progress-value {
 
 /* foot: the picture stays free, everything stands in a band below it */
 .foot .stage {
-  bottom: 150px;
+  bottom: 140px;
   height: auto;
   overflow: hidden;
 }
 .foot section {
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: 1fr minmax(220px, 40%);
-  gap: 10px 40px;
+  grid-template-columns: 1fr minmax(220px, 52%);
+  column-gap: 40px;
   align-items: center;
-  min-height: 150px;
-  padding: 20px 40px 32px;
+  min-height: 140px;
+  padding: 16px 40px 34px;
   background: var(--ground);
+}
+.foot .description {
+  margin-top: 10px;
 }
 .foot .controls {
   grid-area: 1 / 2 / span 2;
@@ -290,9 +293,8 @@ progress::-webkit-progress-value {
 .foot details > div {
   right: 0;
 }
-.foot .error,
-.foot .small {
-  align-self: stretch;
+.foot .controls > p {
+  text-align: right;
 }
 
 /* center: like a title screen */
@@ -306,8 +308,11 @@ progress::-webkit-progress-value {
 }
 .center .controls {
   align-items: center;
+  margin-top: 14px;
 }
 .center details > div {
+  top: calc(100% + 8px);
+  bottom: auto;
   left: 50%;
   transform: translateX(-50%);
 }

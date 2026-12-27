@@ -10,7 +10,7 @@ type Start = {
   problem: string | null;
   folder: string | null;
   has_prism: boolean;
-  /** Where the shortcuts lie, as in "You also find it …" */
+  /** Where the shortcuts lie, as in "Also on the desktop" */
   places: string;
 };
 type Failure = { message: string; detail: string; log: string };
@@ -139,8 +139,8 @@ export default function App() {
 
         {step.at === "done" && (
           <>
-            <p>Installed. You also find it {start.places}.</p>
-            <p className="quiet">The first time, sign in to Microsoft inside Prism Launcher.</p>
+            <p>Installed. Also {start.places}.</p>
+            <p className="quiet">Sign in to Microsoft in Prism Launcher the first time.</p>
             <button className="main" autoFocus onClick={() => invoke("play_pack").catch((problem) => setStep({ at: "done", problem: String(problem) }))}>
               Play
             </button>

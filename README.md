@@ -39,7 +39,7 @@ The launchers come from a build. The icon may be left out; for the Mac it must h
 | Field | |
 | --- | --- |
 | `name`, `packwiz_url` | Required. The address must lead to `pack.toml`. |
-| `author`, `description` | Shown in the window. |
+| `author`, `description` | Shown in the window if given. |
 | `logo_url` | png, jpg, webp, gif, bmp or ico. Also the icon of the instance and the shortcuts. |
 | `theme` | `dark` (default) or `light` |
 | `background` | Name of a [Minecraft block texture](https://mcasset.cloud/1.21.5/assets/minecraft/textures/block); without internet a bundled one is shown. |

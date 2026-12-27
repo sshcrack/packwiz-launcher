@@ -9,7 +9,7 @@ use installer_core::{Installed, PLACES, PackConfig, Package, install, locate, re
 use serde::Serialize;
 use tauri::window::Color;
 use tauri::ipc::{Channel, Response};
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewWindow, WindowEvent};
 
 struct Installer {
     package: Result<Package, String>,
@@ -189,6 +189,12 @@ fn main() {
                     window.set_background_color(Some(look.ground.parse().unwrap_or(Color(16, 17, 20, 255))))?;
                 }
             }
+            let seen = window.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Resized(_) = event {
+                    let _ = seen.emit("minimised", seen.is_minimized().unwrap_or(false));
+                }
+            });
             app.manage(Installer { package, installed: Mutex::default() });
             // `ready` shows the window; should that never come, an unfinished one is better than none.
             std::thread::spawn(move || {
